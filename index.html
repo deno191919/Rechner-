@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Kalkulator – Abriss & Entrümpelung</title>
+<style>
+  :root{--bg:#0f1115;--card:#151923;--fg:#e8ecf1;--muted:#9aa3af;--accent:#4f8cff;--ok:#22c55e;--warn:#f59e0b;}
+  *{box-sizing:border-box} body{margin:0;background:var(--bg);color:var(--fg);font:14px/1.4 system-ui,Segoe UI,Roboto,Arial}
+  header{padding:16px 20px;border-bottom:1px solid #1e2430;display:flex;gap:12px;align-items:center}
+  header h1{margin:0;font-size:18px}
+  main{max-width:1100px;margin:0 auto;padding:18px;display:grid;grid-template-columns:1fr 380px;gap:16px}
+  .card{background:var(--card);border:1px solid #1e2430;border-radius:10px;padding:14px}
+  .row{display:grid;grid-template-columns:repeat(12,1fr);gap:10px}
+  label{font-size:12px;color:var(--muted)}
+  input,select,button,textarea{width:100%;padding:10px;border-radius:8px;border:1px solid #253041;background:#0f1521;color:var(--fg)}
+  input[type="number"]{text-align:right}
+  button{cursor:pointer}
+  .btn{background:var(--accent);border-color:#3b6bd9}
+  .ghost{background:#0f1521}
+  .danger{background:#dc2626;border-color:#b91c1c}
+  .ok{background:var(--ok);border-color:#16a34a}
+  .muted{color:var(--muted)}
+  .section-title{margin:8px 0 6px;font-weight:600;color:#cbd5e1}
+  .flex{display:flex;gap:8px;align-items:end}
+  .right{justify-content:flex-end}
+  table{width:100%;border-collapse:collapse}
+  th,td{padding:8px;border-bottom:1px dashed #273049}
+  tfoot td{font-weight:700;border-top:1px solid #273049}
+  .pill{font-size:12px;padding:3px 8px;border-radius:999px;background:#0f1521;border:1px solid #253041}
+  .small{font-size:12px}
+  .mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .hint{font-size:12px;color:#93a3b8;margin-top:6px}
+  .split{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .sticky{position:sticky;top:12px}
+  .invisible{display:none}
+</style>
+</head>
+<body>
+<header>
+  <h1>🧮 Kostenvoranschlag – Abriss & Entrümpelung</h1>
+  <span class="pill">Lokal, offline · speichert in deinem Browser</span>
+</header>
+
+<main>
+  <!-- LEFT: Inputs -->
+  <section class="card">
+    <div class="row">
+      <div class="section-title">Projekt</div>
+      <div class="row" style="grid-column:1/-1">
+        <div style="grid-column: span 6">
+          <label>Projektname</label>
+          <input id="projectName" placeholder="z. B. Keller-Entrümpelung" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>PLZ / Ort</label>
+          <input id="zip" placeholder="z. B. 67059" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Währung</label>
+          <select id="currency">
+            <option value="€">€ Euro</option>
+            <option value="CHF">CHF</option>
+            <option value="$">$ USD</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="section-title" style="grid-column:1/-1">Entsorgung</div>
+      <div class="row" style="grid-column:1/-1">
+        <div style="grid-column: span 4">
+          <label>Material</label>
+          <select id="wasteType">
+            <option value="Holz A1–A3">Holz A1–A3</option>
+            <option value="Baumischabfall">Baumischabfall</option>
+            <option value="Bauschutt (mineralisch)">Bauschutt (mineralisch)</option>
+            <option value="Metall">Metall</option>
+            <option value="Erde/Boden">Erde/Boden</option>
+            <option value="Kunststoff">Kunststoff</option>
+            <option value="Grüngut">Grüngut</option>
+          </select>
+        </div>
+        <div style="grid-column: span 2">
+          <label>Menge (m³)</label>
+          <input id="wasteVolume" type="number" step="0.01" value="0" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Preis je m³</label>
+          <input id="wasteRate" type="number" step="0.01" value="0" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Container/pauschal (€)</label>
+          <input id="wasteFlat" type="number" step="0.01" value="0" />
+        </div>
+        <div class="flex right" style="grid-column:1/-1">
+          <button class="ghost" id="fetchRates">Auto-Preise (Beta)</button>
+          <button class="btn" id="addWaste">Position hinzufügen</button>
+        </div>
+        <div class="hint" style="grid-column:1/-1">
+          Tipp: Trage entweder <b>Preis je m³</b> oder eine <b>Containerpauschale</b> ein (beides geht auch).
+        </div>
+      </div>
+
+      <div class="section-title" style="grid-column:1/-1">Fahrzeuge & Strecke</div>
+      <div class="row" style="grid-column:1/-1">
+        <div style="grid-column: span 4">
+          <label>Fahrzeugtyp</label>
+          <select id="vehicleType"></select>
+        </div>
+        <div style="grid-column: span 2">
+          <label>Anzahl Fahrzeuge</label>
+          <input id="vehicleCount" type="number" step="1" value="1" />
+        </div>
+        <div style="grid-column: span 2">
+          <label>Distanz (km, einfach)</label>
+          <input id="distanceKm" type="number" step="0.1" value="0" />
+        </div>
+        <div style="grid-column: span 2">
+          <label>Tage</label>
+          <input id="days" type="number" step="1" value="1" />
+        </div>
+        <div style="grid-column: span 2">
+          <label>Fahrten/Tag</label>
+          <input id="tripsPerDay" type="number" step="1" value="1" />
+        </div>
+        <div class="flex right" style="grid-column:1/-1">
+          <button class="btn" id="addVehicle">Fahrten hinzufügen</button>
+        </div>
+      </div>
+
+      <div class="section-title" style="grid-column:1/-1">Personal</div>
+      <div class="row" style="grid-column:1/-1">
+        <div style="grid-column: span 3">
+          <label>Arbeitskräfte</label>
+          <input id="workers" type="number" step="1" value="2" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Std/Tag je Person</label>
+          <input id="hoursPerDay" type="number" step="0.25" value="8" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Tage</label>
+          <input id="laborDays" type="number" step="1" value="1" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Kosten €/Std (intern)</label>
+          <input id="hourlyCost" type="number" step="0.5" value="25" />
+        </div>
+        <div class="flex right" style="grid-column:1/-1">
+          <button class="btn" id="addLabor">Personal hinzufügen</button>
+        </div>
+      </div>
+
+      <div class="section-title" style="grid-column:1/-1">Pauschalen & Sonstiges</div>
+      <div class="row" style="grid-column:1/-1">
+        <div style="grid-column: span 6">
+          <label>Bezeichnung</label>
+          <input id="feeLabel" placeholder="z. B. Werkzeugpauschale, Containerstellung" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>Betrag (€)</label>
+          <input id="feeAmount" type="number" step="0.01" value="0" />
+        </div>
+        <div class="flex right" style="grid-column:1/-1">
+          <button class="btn" id="addFee">Pauschale hinzufügen</button>
+        </div>
+      </div>
+
+      <div class="section-title" style="grid-column:1/-1">Aufschlag / Gewinn</div>
+      <div class="row" style="grid-column:1/-1">
+        <div style="grid-column: span 3">
+          <label>Aufschlag (%)</label>
+          <input id="markupPct" type="number" step="0.5" value="20" />
+        </div>
+        <div style="grid-column: span 3">
+          <label>zzgl. MwSt. (%)</label>
+          <input id="vatPct" type="number" step="0.5" value="19" />
+        </div>
+        <div class="flex right" style="grid-column:1/-1">
+          <button class="ok" id="calc">Berechnen</button>
+          <button class="ghost" id="save">Speichern</button>
+          <button class="ghost" id="load">Laden</button>
+          <button class="ghost" id="print">Drucken/PDF</button>
+          <button class="danger" id="clear">Zurücksetzen</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- RIGHT: Summary -->
+  <aside class="card sticky">
+    <div class="section-title">Zusammenfassung</div>
+    <div id="summary" class="small muted">Noch keine Positionen.</div>
+
+    <div class="section-title" style="margin-top:12px">Ergebnis</div>
+    <table>
+      <tbody>
+        <tr><td>Interne Gesamtkosten</td><td class="mono" id="sumCost">0</td></tr>
+        <tr><td>+ Aufschlag</td><td class="mono" id="sumMarkup">0</td></tr>
+        <tr><td>Zwischensumme netto</td><td class="mono" id="sumNet">0</td></tr>
+        <tr><td>+ MwSt.</td><td class="mono" id="sumVAT">0</td></tr>
+      </tbody>
+      <tfoot>
+        <tr><td>Gesamtpreis (brutto)</td><td class="mono" id="sumGross">0</td></tr>
+      </tfoot>
+    </table>
+
+    <div class="hint">Alle Werte ohne Gewähr. Preise für Entsorgung regional prüfen.</div>
+
+    <div class="section-title" style="margin-top:12px">Einstellungen – Fahrzeug km-Kosten</div>
+    <div class="split">
+      <div>
+        <label>PKW (€/km)</label><input id="rateCar" type="number" step="0.01" value="0.5" />
+      </div>
+      <div>
+        <label>PKW + Anhänger (€/km)</label><input id="rateCarTrailer" type="number" step="0.01" value="0.7" />
+      </div>
+      <div>
+        <label>Kipper &lt;3.5t (€/km)</label><input id="rateTipper" type="number" step="0.01" value="0.9" />
+      </div>
+      <div>
+        <label>Kipper + Anhänger (€/km)</label><input id="rateTprTrailer" type="number" step="0.01" value="1.1" />
+      </div>
+    </div>
+
+    <div class="section-title" style="margin-top:12px">Bild-Schätzer (Beta)</div>
+    <div class="hint">Bild hochladen → Maße ergänzen → Volumen & Gewicht schätzen.</div>
+    <div class="split">
+      <div>
+        <label>Material</label>
+        <select id="imgMaterial">
+          <option value="Erde/Boden">Erde/Boden (~1.5 t/m³)</option>
+          <option value="Bauschutt (mineralisch)">Bauschutt (~1.8 t/m³)</option>
+          <option value="Holz A1–A3">Holz (~0.5 t/m³)</option>
+          <option value="Metall">Metall (Stahl ~7.8 t/m³)</option>
+          <option value="Grüngut">Grüngut (~0.4 t/m³)</option>
+        </select>
+      </div>
+      <div>
+        <label>Dichte t/m³</label>
+        <input id="density" type="number" step="0.1" value="1.5" />
+      </div>
+    </div>
+    <div class="split">
+      <div><label>Länge (m)</label><input id="lenM" type="number" step="0.01" value="0"></div>
+      <div><label>Breite (m)</label><input id="widM" type="number" step="0.01" value="0"></div>
+    </div>
+    <div class="split">
+      <div><label>Höhe/Tiefe (m)</label><input id="heiM" type="number" step="0.01" value="0"></div>
+      <div><label>Bild</label><input id="imgFile" type="file" accept="image/*"></div>
+    </div>
+    <div class="flex right" style="margin-top:8px">
+      <button id="estimate" class="ghost">Schätzen</button>
+    </div>
+    <div id="imgOut" class="hint"></div>
+  </aside>
+</main>
+
+<!-- MODAL: Lists -->
+<section class="card" style="max-width:1100px;margin:0 auto 30px">
+  <div class="section-title">Positionen</div>
+  <div class="row">
+    <div class="split" style="grid-column:1/-1">
+      <div>
+        <h4>Entsorgung</h4>
+        <table id="wasteTable"><thead><tr>
+          <th>Material</th><th class="right">m³</th><th class="right">€/m³</th><th class="right">Pauschal</th><th class="right">Summe</th><th></th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+      <div>
+        <h4>Fahrzeuge</h4>
+        <table id="vehTable"><thead><tr>
+          <th>Typ</th><th class="right">km ges.</th><th class="right">€/km</th><th class="right">Fzg</th><th class="right">Summe</th><th></th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+    <div class="split" style="grid-column:1/-1">
+      <div>
+        <h4>Personal</h4>
+        <table id="laborTable"><thead><tr>
+          <th>Pers</th><th class="right">Std/Tag</th><th class="right">Tage</th><th class="right">€/Std</th><th class="right">Summe</th><th></th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+      <div>
+        <h4>Pauschalen</h4>
+        <table id="feeTable"><thead><tr>
+          <th>Bezeichnung</th><th class="right">Betrag</th><th></th>
+        </tr></thead><tbody></tbody></table>
+      </div>
+    </div>
+  </div>
+</section>
+
+<script>
+(function(){
+  // --- State ---
+  const S = { wastes:[], vehicles:[], labors:[], fees:[], currency:"€", vehicleRates:{
+    car:0.5, carTrailer:0.7, tipper:0.9, tipperTrailer:1.1
+  }};
+
+  // --- Elements ---
+  const el = id => document.getElementById(id);
+
+  // Prefill vehicle select
+  const vehSelect = el('vehicleType');
+  const VEH_MAP = {
+    car: 'PKW',
+    carTrailer: 'PKW + Anhänger',
+    tipper: 'Kipper <3.5t',
+    tipperTrailer: 'Kipper + Anhänger'
+  };
+  function refreshVehicleOptions(){
+    vehSelect.innerHTML = '';
+    Object.entries(VEH_MAP).forEach(([key,label])=>{
+      const o = document.createElement('option');
+      o.value = key; o.textContent = `${label}`;
+      vehSelect.appendChild(o);
+    });
+  }
+  refreshVehicleOptions();
+
+  // Settings inputs
+  const rateIds = {car:'rateCar',carTrailer:'rateCarTrailer',tipper:'rateTipper',tipperTrailer:'rateTprTrailer'};
+  Object.entries(rateIds).forEach(([k,id])=>{
+    el(id).addEventListener('input', ()=>{ S.vehicleRates[k] = num(el(id).value); calcTotals(); });
+  });
+  // Currency
+  el('currency').addEventListener('change', ()=>{ S.currency = el('currency').value; renderTables(); calcTotals(); });
+
+  // Helpers
+  const num = v => isNaN(parseFloat(v))?0:parseFloat(v);
+  const fmt = v => (S.currency==='€' ? v.toFixed(2).replace('.', ',')+' €' : S.currency+' '+v.toFixed(2));
+  const kmTotal = (kmOneWay, days, tripsPerDay)=> kmOneWay*2*days*tripsPerDay;
+
+  // Add Waste
+  el('addWaste').addEventListener('click', ()=>{
+    const item = {
+      type: el('wasteType').value,
+      vol: num(el('wasteVolume').value),
+      rate: num(el('wasteRate').value),
+      flat: num(el('wasteFlat').value)
+    };
+    S.wastes.push(item);
+    renderTables(); calcTotals();
+    el('wasteVolume').value=0; el('wasteRate').value=0; el('wasteFlat').value=0;
+  });
+
+  // Fetch rates (stub)
+  el('fetchRates').addEventListener('click', ()=>{
+    alert('Auto-Preise (Beta): In der Vollversion werden regionale Entsorgungspreise per API geladen.\nHier bitte manuell €/m³ oder Pauschale eintragen.');
+  });
+
+  // Add Vehicle
+  el('addVehicle').addEventListener('click', ()=>{
+    const type = el('vehicleType').value;
+    const count = Math.max(1, Math.round(num(el('vehicleCount').value)));
+    const km = kmTotal(num(el('distanceKm').value), Math.max(1,num(el('days').value)), Math.max(1,num(el('tripsPerDay').value)));
+    const rate = S.vehicleRates[type]||0;
+    S.vehicles.push({type,count,km,rate});
+    renderTables(); calcTotals();
+  });
+
+  // Add Labor
+  el('addLabor').addEventListener('click', ()=>{
+    const workers = Math.max(1, Math.round(num(el('workers').value)));
+    const hpd = num(el('hoursPerDay').value);
+    const days = Math.max(1, Math.round(num(el('laborDays').value)));
+    const rate = num(el('hourlyCost').value);
+    S.labors.push({workers,hpd,days,rate});
+    renderTables(); calcTotals();
+  });
+
+  // Add Fee
+  el('addFee').addEventListener('click', ()=>{
+    const label = el('feeLabel').value.trim()||'Pauschale';
+    const amount = num(el('feeAmount').value);
+    if(amount>0){ S.fees.push({label,amount}); renderTables(); calcTotals(); }
+    el('feeLabel').value=''; el('feeAmount').value=0;
+  });
+
+  // Calculate
+  el('calc').addEventListener('click', calcTotals);
+  el('print').addEventListener('click', ()=>window.print());
+  el('clear').addEventListener('click', ()=>{
+    if(confirm('Alles löschen?')){ S.wastes=[];S.vehicles=[];S.labors=[];S.fees=[]; renderTables(); calcTotals(); }
+  });
+
+  // Save/Load (localStorage)
+  el('save').addEventListener('click', ()=>{
+    const payload = {
+      ...S,
+      projectName: el('projectName').value,
+      zip: el('zip').value,
+      markupPct: num(el('markupPct').value),
+      vatPct: num(el('vatPct').value)
+    };
+    localStorage.setItem('calcSave', JSON.stringify(payload));
+    alert('Gespeichert (nur lokal auf diesem Gerät).');
+  });
+  el('load').addEventListener('click', ()=>{
+    const raw = localStorage.getItem('calcSave');
+    if(!raw) return alert('Kein gespeicherter Stand gefunden.');
+    const d = JSON.parse(raw);
+    ['wastes','vehicles','labors','fees','currency','vehicleRates'].forEach(k=>S[k]=d[k]??S[k]);
+    el('projectName').value = d.projectName||'';
+    el('zip').value = d.zip||'';
+    el('markupPct').value = d.markupPct??20;
+    el('vatPct').value = d.vatPct??19;
+    el('currency').value = S.currency;
+    Object.entries(rateIds).forEach(([k,id])=>{ el(id).value = S.vehicleRates[k]; });
+    renderTables(); calcTotals();
+  });
+
+  // Tables render
+  function renderTables(){
+    // Waste
+    const wtbody = document.querySelector('#wasteTable tbody');
+    wtbody.innerHTML='';
+    S.wastes.forEach((w,i)=>{
+      const sum = w.vol*w.rate + w.flat;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${w.type}</td>
+        <td class="right">${w.vol.toFixed(2)}</td>
+        <td class="right">${fmt(w.rate)}</td>
+        <td class="right">${fmt(w.flat)}</td>
+        <td class="right mono">${fmt(sum)}</td>
+        <td><button data-rm="w-${i}" class="danger small">X</button></td>`;
+      wtbody.appendChild(tr);
+    });
+
+    // Vehicles
+    const vtbody = document.querySelector('#vehTable tbody');
+    vtbody.innerHTML='';
+    S.vehicles.forEach((v,i)=>{
+      const sum = v.km*v.rate*v.count;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${VEH_MAP[v.type]||v.type}</td>
+        <td class="right">${v.km.toFixed(1)}</td>
+        <td class="right">${fmt(v.rate)}</td>
+        <td class="right">${v.count}</td>
+        <td class="right mono">${fmt(sum)}</td>
+        <td><button data-rm="v-${i}" class="danger small">X</button></td>`;
+      vtbody.appendChild(tr);
+    });
+
+    // Labor
+    const ltbody = document.querySelector('#laborTable tbody');
+    ltbody.innerHTML='';
+    S.labors.forEach((l,i)=>{
+      const sum = l.workers*l.hpd*l.days*l.rate;
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${l.workers}</td>
+        <td class="right">${l.hpd}</td>
+        <td class="right">${l.days}</td>
+        <td class="right">${fmt(l.rate)}</td>
+        <td class="right mono">${fmt(sum)}</td>
+        <td><button data-rm="l-${i}" class="danger small">X</button></td>`;
+      ltbody.appendChild(tr);
+    });
+
+    // Fees
+    const ftbody = document.querySelector('#feeTable tbody');
+    ftbody.innerHTML='';
+    S.fees.forEach((f,i)=>{
+      const tr = document.createElement('tr');
+      tr.innerHTML = `<td>${f.label}</td>
+        <td class="right mono">${fmt(f.amount)}</td>
+        <td><button data-rm="f-${i}" class="danger small">X</button></td>`;
+      ftbody.appendChild(tr);
+    });
+
+    // Remove handlers
+    document.querySelectorAll('button[data-rm]').forEach(b=>{
+      b.onclick = ()=>{
+        const [t,idx] = b.getAttribute('data-rm').split('-');
+        const i = parseInt(idx,10);
+        if(t==='w') S.wastes.splice(i,1);
+        if(t==='v') S.vehicles.splice(i,1);
+        if(t==='l') S.labors.splice(i,1);
+        if(t==='f') S.fees.splice(i,1);
+        renderTables(); calcTotals();
+      };
+    });
+
+    // Summary
+    const lines = [];
+    const wsum = S.wastes.reduce((a,w)=>a + (w.vol*w.rate + w.flat),0);
+    const vsum = S.vehicles.reduce((a,v)=>a + (v.km*v.rate*v.count),0);
+    const lsum = S.labors.reduce((a,l)=>a + (l.workers*l.hpd*l.days*l.rate),0);
+    const fsum = S.fees.reduce((a,f)=>a + f.amount,0);
+    if(S.wastes.length) lines.push(`Entsorgung: ${fmt(wsum)}`);
+    if(S.vehicles.length) lines.push(`Fahrzeuge: ${fmt(vsum)}`);
+    if(S.labors.length) lines.push(`Personal: ${fmt(lsum)}`);
+    if(S.fees.length) lines.push(`Pauschalen: ${fmt(fsum)}`);
+    el('summary').textContent = lines.length? lines.join(' · ') : 'Noch keine Positionen.';
+  }
+
+  // Totals
+  function calcTotals(){
+    const cost = S.wastes.reduce((a,w)=>a + (w.vol*w.rate + w.flat),0)
+               + S.vehicles.reduce((a,v)=>a + (v.km*v.rate*v.count),0)
+               + S.labors.reduce((a,l)=>a + (l.workers*l.hpd*l.days*l.rate),0)
+               + S.fees.reduce((a,f)=>a + f.amount,0);
+    const markup = cost * (num(el('markupPct').value)/100);
+    const net = cost + markup;
+    const vat = net * (num(el('vatPct').value)/100);
+    const gross = net + vat;
+    el('sumCost').textContent = fmt(cost);
+    el('sumMarkup').textContent = fmt(markup);
+    el('sumNet').textContent = fmt(net);
+    el('sumVAT').textContent = fmt(vat);
+    el('sumGross').textContent = fmt(gross);
+    renderTables(); // keep summary in sync
+  }
+
+  // Image estimator (simple, manual dims)
+  const densityDefaults = {
+    'Erde/Boden':1.5,'Bauschutt (mineralisch)':1.8,'Holz A1–A3':0.5,'Metall':7.8,'Grüngut':0.4
+  };
+  el('imgMaterial').addEventListener('change', ()=>{
+    const v = el('imgMaterial').value;
+    if(densityDefaults[v]) el('density').value = densityDefaults[v];
+  });
+  el('estimate').addEventListener('click', ()=>{
+    const L = num(el('lenM').value), W = num(el('widM').value), H = num(el('heiM').value);
+    const vol = L*W*H; // m³
+    const dens = num(el('density').value); // t/m³
+    const weightT = vol*dens;
+    el('imgOut').innerHTML = vol>0
+      ? `Geschätztes Volumen: <b>${vol.toFixed(2)} m³</b> · Gewicht: <b>${weightT.toFixed(2)} t</b>`
+      : 'Bitte Maße eingeben.';
+  });
+
+  // Init defaults
+  calcTotals();
+})();
+</script>
+</body>
+</html>
